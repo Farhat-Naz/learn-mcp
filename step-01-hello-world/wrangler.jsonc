@@ -1,0 +1,8 @@
+{
+  "name": "learn-mcp-step-01",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-28"
+  // No compatibility_flags needed: nodejs_compat and nodejs_compat_v2
+  // (including AsyncLocalStorage, which createMcpHandler relies on)
+  // are enabled by default for compatibility dates of 2026-08-04 or later.
+}

@@ -1,0 +1,18 @@
+# Copy this file to .dev.vars (gitignored, never commit it) and fill in
+# real local values. wrangler dev and the test harness both read .dev.vars
+# automatically; createAuth() in src/auth.ts fails clearly at startup if
+# either variable below is missing or empty.
+
+# A random secret used to sign sessions, cookies and JWTs. For local
+# development, any sufficiently long random string works — generate one
+# with `openssl rand -base64 32` or `npx auth secret`. Before deploying,
+# set a separately generated value with `wrangler secret put BETTER_AUTH_SECRET`;
+# never reuse your local value in production.
+BETTER_AUTH_SECRET=replace-with-your-own-locally-generated-secret
+
+# The base URL this Worker is reachable at. For local development this is
+# the default `wrangler dev` address below. Before deploying, set this to
+# your Worker's real deployed URL (e.g. https://learn-mcp-step-04.<your-subdomain>.workers.dev)
+# with `wrangler secret put BETTER_AUTH_URL` — it must exactly match where
+# the Worker actually runs, or OAuth token audience validation will fail.
+BETTER_AUTH_URL=http://localhost:8787

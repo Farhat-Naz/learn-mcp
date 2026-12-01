@@ -1,0 +1,50 @@
+{
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "kv_namespaces": [
+    { "binding": "NOTES", "id": "92a8b5dc79b742db988dd58d38ced407" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "67db0501-f23f-4dd5-9ab2-664a196f4505"
+    }
+  ],
+  // Native Workers Rate Limiting binding for /mcp (Task 5I), confirmed
+  // against the official docs (developers.cloudflare.com/workers/
+  // runtime-apis/bindings/rate-limit/) rather than assumed: period must be
+  // 10 or 60 (60 used here), limit has no documented cap (120 used here),
+  // and namespace_id must be a string containing a positive integer,
+  // unique per account — bindings sharing one namespace_id share counters
+  // even across different Workers. "412060" (step 04, limit 120, period
+  // 60) was chosen after checking this is the only ratelimits entry in
+  // this project and doesn't collide with the KV/D1 ids above (those are
+  // UUIDs, a different namespace entirely).
+  "ratelimits": [
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "412060", "simple": { "limit": 120, "period": 60 } }
+  ],
+  // Task 5M-Fix: the first deployment failed at Worker startup with
+  // "Uncaught TypeError: ZodLazy is not a constructor". Root cause,
+  // confirmed by bisecting a minimal esbuild bundle and reproducing the
+  // exact same failure under plain Node (not a workerd-specific issue):
+  // our own code and better-auth import zod's root entry point ("zod"),
+  // while @modelcontextprotocol/server (pulled in via "agents/mcp/server"
+  // and "@better-auth/mcp") imports the separate "zod/v4" entry point.
+  // Both entry points re-export the very same underlying classic/core
+  // modules, but only once this whole combination of dependencies is
+  // present together does esbuild stop tree-shaking the module that calls
+  // z.lazy() at its own top level (@modelcontextprotocol/server's shared
+  // JSONValueSchema) — and in that specific bundle shape, esbuild's module
+  // ordering runs that top-level z.lazy() call before the "zod/v4"-rooted
+  // copy of the ZodLazy class assignment has executed. Aliasing "zod/v4"
+  // to "zod" collapses both entry points onto the single import path our
+  // own code already uses, removing the dual-entry-point bundle shape that
+  // triggers the ordering bug. Confirmed fix with a minimal reproduction
+  // before applying it here.
+  "alias": { "zod/v4": "zod" }
+  // No compatibility_flags needed: nodejs_compat and nodejs_compat_v2
+  // (including AsyncLocalStorage, which createMcpHandler relies on)
+  // are enabled by default for compatibility dates of 2026-08-04 or later.
+}

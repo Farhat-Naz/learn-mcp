@@ -1,0 +1,28 @@
+{
+  "name": "learn-mcp-step-04",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "wrangler types && tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "agents": "^0.34.1",
+    "@modelcontextprotocol/server": "2.4.0",
+    "zod": "^4.2.0",
+    "better-auth": "^1.7.29",
+    "@better-auth/mcp": "^1.7.29",
+    "@better-auth/cimd": "^1.7.29"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.169.0",
+    "vitest": "^5.1.2",
+    "@cloudflare/vitest-plugin": "^1.10.0",
+    "@modelcontextprotocol/client": "2.4.0"
+  }
+}

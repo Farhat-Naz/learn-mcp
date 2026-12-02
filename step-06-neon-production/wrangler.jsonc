@@ -1,0 +1,63 @@
+{
+  "name": "learn-mcp-step-06",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-02",
+  "kv_namespaces": [
+    { "binding": "NOTES", "id": "e09864bbfd7f4f0ab2c7d46911ff7d54" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-06-auth",
+      "database_id": "2478e949-cbe4-4dfe-b1ad-a77a90af0ffa"
+    }
+  ],
+  // Origin is step-06's direct (non-pooled) Neon endpoint, connecting as
+  // the least-privilege connector role (db/migrations/0005_connector_
+  // role.sql) — never the pooled "-pooler" host, because Neon's own
+  // pgbouncer pooling doesn't reliably support the transaction-scoped
+  // set_config() calls forTenant() (src/db.ts) depends on for row-level
+  // security. Caching disabled: a cached read from one request could
+  // otherwise be served to a different request with a different
+  // app.tenant_id set, and Hyperdrive's cache has no way to know that
+  // session-level Postgres setting changed between requests.
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "cb9ae28a96bc4cc7aaa470671bcf0150" }
+  ],
+  // Native Workers Rate Limiting binding for /mcp (Task 5I), confirmed
+  // against the official docs (developers.cloudflare.com/workers/
+  // runtime-apis/bindings/rate-limit/) rather than assumed: period must be
+  // 10 or 60 (60 used here), limit has no documented cap (120 used here),
+  // and namespace_id must be a string containing a positive integer,
+  // unique per account — bindings sharing one namespace_id share counters
+  // even across different Workers. step-04-auth and step-05's own configs
+  // are the only other ratelimits entries in this repo, using "412060" and
+  // "512060"; "612060" here (same pattern, leading digit = step number) was
+  // checked against both files directly to confirm it doesn't collide, so
+  // step-06's rate limit counter is no longer shared with either.
+  "ratelimits": [
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "612060", "simple": { "limit": 120, "period": 60 } }
+  ],
+  // Task 5M-Fix: the first deployment failed at Worker startup with
+  // "Uncaught TypeError: ZodLazy is not a constructor". Root cause,
+  // confirmed by bisecting a minimal esbuild bundle and reproducing the
+  // exact same failure under plain Node (not a workerd-specific issue):
+  // our own code and better-auth import zod's root entry point ("zod"),
+  // while @modelcontextprotocol/server (pulled in via "agents/mcp/server"
+  // and "@better-auth/mcp") imports the separate "zod/v4" entry point.
+  // Both entry points re-export the very same underlying classic/core
+  // modules, but only once this whole combination of dependencies is
+  // present together does esbuild stop tree-shaking the module that calls
+  // z.lazy() at its own top level (@modelcontextprotocol/server's shared
+  // JSONValueSchema) — and in that specific bundle shape, esbuild's module
+  // ordering runs that top-level z.lazy() call before the "zod/v4"-rooted
+  // copy of the ZodLazy class assignment has executed. Aliasing "zod/v4"
+  // to "zod" collapses both entry points onto the single import path our
+  // own code already uses, removing the dual-entry-point bundle shape that
+  // triggers the ordering bug. Confirmed fix with a minimal reproduction
+  // before applying it here.
+  "alias": { "zod/v4": "zod" }
+  // No compatibility_flags needed: nodejs_compat and nodejs_compat_v2
+  // (including AsyncLocalStorage, which createMcpHandler relies on)
+  // are enabled by default for compatibility dates of 2026-08-04 or later.
+}

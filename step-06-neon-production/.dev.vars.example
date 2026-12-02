@@ -1,0 +1,40 @@
+# Copy this file to .dev.vars (gitignored, never commit it) and fill in
+# real local values. wrangler dev and the test harness both read .dev.vars
+# automatically; createAuth() in src/auth.ts fails clearly at startup if
+# either variable below is missing or empty.
+
+# A random secret used to sign sessions, cookies and JWTs. For local
+# development, any sufficiently long random string works — generate one
+# with `openssl rand -base64 32` or `npx auth secret`. Before deploying,
+# set a separately generated value with `wrangler secret put BETTER_AUTH_SECRET`;
+# never reuse your local value in production.
+BETTER_AUTH_SECRET=replace-with-your-own-locally-generated-secret
+
+# The base URL this Worker is reachable at. For local development this is
+# the default `wrangler dev` address below. Before deploying, set this to
+# your Worker's real deployed URL (e.g. https://learn-mcp-step-04.<your-subdomain>.workers.dev)
+# with `wrangler secret put BETTER_AUTH_URL` — it must exactly match where
+# the Worker actually runs, or OAuth token audience validation will fail.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Step 6 uses two different Neon roles, both created by this step's own
+# migrations — never the same connection string for both:
+#
+# MIGRATION_DATABASE_URL: the owner role (neondb_owner). Used only by
+# scripts/migrate.ts and scripts/seed-demo-data.ts, which need to create
+# tables/roles/policies and read every staging table. Before deploying,
+# migrations are run once by hand against production; this role is never
+# given to the deployed Worker itself.
+MIGRATION_DATABASE_URL=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+
+# DATABASE_URL: the least-privilege connector role (created in
+# db/migrations/0005_connector_role.sql — no schema-change rights, no
+# BYPASSRLS). This is what the Worker itself connects as (src/db.ts), and
+# so what every tool-calling test exercises too. Locally this is Neon's own
+# connection string; once a real Hyperdrive resource exists, Hyperdrive's
+# origin connection string should use this same role, and `env.HYPERDRIVE`
+# takes over from this variable automatically (see src/db.ts's connect()).
+# Before deploying, set with `wrangler secret put DATABASE_URL` only if
+# Hyperdrive is not yet configured — otherwise Hyperdrive's own config
+# holds this value instead.
+DATABASE_URL=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require

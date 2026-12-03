@@ -1,0 +1,74 @@
+# Copy this file to .dev.vars (gitignored, never commit it) and fill in
+# real local values. wrangler dev and the test harness both read .dev.vars
+# automatically; createAuth() in src/auth.ts fails clearly at startup if
+# either variable below is missing or empty.
+
+# A random secret used to sign sessions, cookies and JWTs. For local
+# development, any sufficiently long random string works — generate one
+# with `openssl rand -base64 32` or `npx auth secret`. Before deploying,
+# set a separately generated value with `wrangler secret put BETTER_AUTH_SECRET`;
+# never reuse your local value in production.
+BETTER_AUTH_SECRET=replace-with-your-own-locally-generated-secret
+
+# The base URL this Worker is reachable at. For local development this is
+# the default `wrangler dev` address below. Before deploying, set this to
+# your Worker's real deployed URL (e.g. https://learn-mcp-step-04.<your-subdomain>.workers.dev)
+# with `wrangler secret put BETTER_AUTH_URL` — it must exactly match where
+# the Worker actually runs, or OAuth token audience validation will fail.
+BETTER_AUTH_URL=http://localhost:8787
+
+# Step 7's SHARED tier uses two different Neon roles on its own branch
+# (br-broad-lake-bddps6m8, project cold-snow-88059482) — never the same
+# connection string for both:
+#
+# MIGRATION_DATABASE_URL: the owner role (neondb_owner). Used only by
+# scripts/migrate.ts and scripts/seed-demo-data.ts, which need to create
+# tables/roles/policies and read every staging table. Before deploying,
+# migrations are run once by hand against production; this role is never
+# given to the deployed Worker itself.
+MIGRATION_DATABASE_URL=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+
+# DATABASE_URL: the least-privilege connector role (created in
+# db/migrations/0005_connector_role.sql — no schema-change rights, no
+# BYPASSRLS). This is what the Worker itself connects as (src/db.ts), and
+# so what every tool-calling test exercises too. Locally this is Neon's own
+# connection string; once a real Hyperdrive resource exists, Hyperdrive's
+# origin connection string should use this same role, and `env.HYPERDRIVE`
+# takes over from this variable automatically (see src/db.ts's connect()).
+# Before deploying, set with `wrangler secret put DATABASE_URL` only if
+# Hyperdrive is not yet configured — otherwise Hyperdrive's own config
+# holds this value instead.
+DATABASE_URL=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+
+# The DEDICATED tier's own, genuinely separate Neon project
+# (old-waterfall-69292668, region aws-us-east-2 — not a branch of the
+# shared project above; TENANCY.md section 1's decision). Owner role —
+# used only by a future `npm run db:migrate -- --targets
+# ENTERPRISE_MIGRATION_DATABASE_URL` run, never by the Worker itself.
+ENTERPRISE_MIGRATION_DATABASE_URL=postgresql://user:password@ep-example.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+
+# ENTERPRISE_DATABASE_URL: this project's own least-privilege connector
+# role (same role name as the shared tier's, db/migrations/0005_connector_
+# role.sql — a fresh, separate password was set for it on THIS project,
+# never copied from the shared tier's). This is what the HYPERDRIVE_ENTERPRISE
+# binding's origin actually uses — never the owner role above.
+ENTERPRISE_DATABASE_URL=postgresql://user:password@ep-example.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+
+# Miniflare (the local test/dev runtime) needs one of these per declared
+# Hyperdrive binding in wrangler.jsonc, or it refuses to start at all —
+# "no local hyperdrive connection string" — not optional once a second
+# Hyperdrive binding exists. Point each at the same role/connection string
+# as the matching connector-role *_DATABASE_URL above — never the owner
+# role, since this is what simulates real application traffic locally.
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://user:password@ep-example-pooler.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://user:password@ep-example.region.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+
+# Local-only Auth0 OIDC prototype (src/auth.ts's auth0Configured check).
+# All three optional — leave them unset (or delete these lines) and
+# nothing changes: email/password sign-in stays the only option, exactly
+# as before this prototype existed. Set all three to also offer "Sign in
+# with Auth0" on /login. From your own Auth0 application's Settings tab:
+# Allowed Callback URLs must include http://localhost:8787/api/auth/callback/auth0
+AUTH0_CLIENT_ID=
+AUTH0_CLIENT_SECRET=
+AUTH0_DOMAIN=

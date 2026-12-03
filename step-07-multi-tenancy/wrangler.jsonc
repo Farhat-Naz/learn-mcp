@@ -1,0 +1,107 @@
+{
+  "name": "learn-mcp-step-07",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-02",
+  // Step 7's own dedicated KV namespace ("learn-mcp-step-07-notes"),
+  // created for this step — never step-06's "learn-mcp-step-06-notes".
+  // Earlier in this step's build, this binding still pointed at step-06's
+  // KV namespace ID, left over from the copy-and-rename that started this
+  // folder; fixed here so step-06 keeps its own data fully separate while
+  // it's still being graded (AGENTS.md's "One Neon branch per step" rule,
+  // applied the same way to Cloudflare resources).
+  "kv_namespaces": [
+    { "binding": "NOTES", "id": "41ad9141e8d74fb082045a50c4e50890" }
+  ],
+  // Step 7's own dedicated D1 database ("learn-mcp-step-07-auth"), created
+  // for this step — never step-06's "learn-mcp-step-06-auth". Same fix as
+  // the KV namespace above, same reason. Empty until Better Auth's own
+  // schema migration (migrations/0001_better_auth_schema.sql) is applied
+  // to it — deliberately not done in this task (no production migrations
+  // this phase).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "learn-mcp-step-07-auth",
+      "database_id": "5e67e77a-91ef-4bd9-867c-34e30abb0b2c"
+    }
+  ],
+  // Two Hyperdrive bindings — the tenant router (src/tenant-router.ts)
+  // picks between them per company, never a tool.
+  //
+  // HYPERDRIVE ("learn-mcp-step-07-shared-hyperdrive"): the shared tier.
+  // Origin is step-07's OWN Neon branch (br-broad-lake-bddps6m8, project
+  // cold-snow-88059482) — never step-06's branch or its Hyperdrive config.
+  // Connects as the existing least-privilege connector role already
+  // present on this branch (learn_mcp_step06_connector,
+  // db/migrations/0005_connector_role.sql — its name still says "step06"
+  // because that migration file was copied verbatim from step 6 and never
+  // renamed; renaming the role itself is a schema change, out of scope for
+  // this resource-creation task). Its password was retrieved from Neon
+  // (store_passwords is enabled on this project) and used as-is — NOT
+  // rotated, per this task's own instruction. Direct (non-pooled) host,
+  // not the "-pooler" one, because Neon's own pgbouncer pooling doesn't
+  // reliably support the transaction-scoped set_config() calls
+  // forTenant()/runTenantTransaction() (src/db.ts) depend on for row-level
+  // security. Caching disabled for the same reason noted here before: a
+  // cached read from one request could otherwise be served to a different
+  // request with a different app.tenant_id set, and Hyperdrive's cache has
+  // no way to know that session-level Postgres setting changed between
+  // requests.
+  //
+  // HYPERDRIVE_ENTERPRISE ("learn-mcp-step-07-enterprise-hyperdrive"): a
+  // genuinely separate Neon PROJECT (old-waterfall-69292668, region
+  // aws-us-east-2 — the same region as the shared branch above, not a
+  // branch or alias of it — TENANCY.md section 1's decision against
+  // branch-per-tenant). Not yet referenced by any app.tenants row (no
+  // production data was written this task). **Temporarily connects as
+  // this new project's own neondb_owner role** — there is no
+  // least-privilege connector role on it yet, because creating one means
+  // running the same kind of migration as 0005_connector_role.sql against
+  // it, and this task's own scope explicitly excludes running production
+  // migrations. This MUST be swapped for a dedicated connector role
+  // (via `wrangler hyperdrive update --origin-user=... --origin-password=...`)
+  // before any real enterprise tenant's traffic ever reaches it — flagged
+  // in TENANCY.md as a required follow-up, not a decision to leave as-is.
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "97037923839346f8bd8fa2c74749e27b" },
+    { "binding": "HYPERDRIVE_ENTERPRISE", "id": "6ae60bb57b1e418aa52cb5b501295b06" }
+  ],
+  // Native Workers Rate Limiting binding for /mcp (Task 5I), confirmed
+  // against the official docs (developers.cloudflare.com/workers/
+  // runtime-apis/bindings/rate-limit/) rather than assumed: period must be
+  // 10 or 60 (60 used here), limit has no documented cap (120 used here),
+  // and namespace_id must be a string containing a positive integer,
+  // unique per account — bindings sharing one namespace_id share counters
+  // even across different Workers. step-04-auth, step-05 and step-06's own
+  // configs are the only other ratelimits entries in this repo, using
+  // "412060", "512060" and "612060"; this binding used to say "612060"
+  // too — copied from step-06 and never changed, so step-07's rate limit
+  // counter was silently SHARED with step-06's the whole time. Fixed here
+  // to "712060" (same leading-digit-=-step-number pattern), checked
+  // against all three other files to confirm no collision.
+  "ratelimits": [
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "712060", "simple": { "limit": 120, "period": 60 } }
+  ],
+  // Task 5M-Fix: the first deployment failed at Worker startup with
+  // "Uncaught TypeError: ZodLazy is not a constructor". Root cause,
+  // confirmed by bisecting a minimal esbuild bundle and reproducing the
+  // exact same failure under plain Node (not a workerd-specific issue):
+  // our own code and better-auth import zod's root entry point ("zod"),
+  // while @modelcontextprotocol/server (pulled in via "agents/mcp/server"
+  // and "@better-auth/mcp") imports the separate "zod/v4" entry point.
+  // Both entry points re-export the very same underlying classic/core
+  // modules, but only once this whole combination of dependencies is
+  // present together does esbuild stop tree-shaking the module that calls
+  // z.lazy() at its own top level (@modelcontextprotocol/server's shared
+  // JSONValueSchema) — and in that specific bundle shape, esbuild's module
+  // ordering runs that top-level z.lazy() call before the "zod/v4"-rooted
+  // copy of the ZodLazy class assignment has executed. Aliasing "zod/v4"
+  // to "zod" collapses both entry points onto the single import path our
+  // own code already uses, removing the dual-entry-point bundle shape that
+  // triggers the ordering bug. Confirmed fix with a minimal reproduction
+  // before applying it here.
+  "alias": { "zod/v4": "zod" }
+  // No compatibility_flags needed: nodejs_compat and nodejs_compat_v2
+  // (including AsyncLocalStorage, which createMcpHandler relies on)
+  // are enabled by default for compatibility dates of 2026-08-04 or later.
+}
